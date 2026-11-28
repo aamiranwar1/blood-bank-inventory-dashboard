@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood Bank Inventory Dashboard</title>
+<style>
+  :root {
+    --bg: #f7f5f4; --surface: #ffffff; --text: #231f20; --muted: #6b6264;
+    --line: #e3dcdc; --red: #b3122b; --amber: #b86e00; --green: #1f7a4d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1a1617; --surface: #251f21; --text: #f1eaea; --muted: #a89c9e;
+            --line: #3a3133; --red: #ff6b7f; --amber: #f0b050; --green: #5fd09a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, "Times New Roman", serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  header { padding: 20px 24px; border-bottom: 3px solid var(--red); background: var(--surface);
+           display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+  section { background: var(--surface); border: 1px solid var(--line); padding: 16px; margin-bottom: 20px; }
+  label { font-size: .9rem; color: var(--muted); }
+  select, input, button { font: inherit; padding: 6px 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  button { cursor: pointer; background: var(--red); color: #fff; border-color: var(--red); }
+  button.secondary { background: transparent; color: var(--text); border-color: var(--line); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+  .stat { border: 1px solid var(--line); padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 1.6rem; }
+  .stat.low b { color: var(--red); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .row > div { display: flex; flex-direction: column; gap: 3px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tag { font-weight: bold; }
+  .ok { color: var(--green); } .warn { color: var(--amber); } .bad { color: var(--red); }
+  .alert { padding: 8px 10px; margin-bottom: 6px; border-left: 4px solid var(--red); background: var(--bg); }
+  .alert.warn { border-color: var(--amber); color: var(--text); }
+  .none { color: var(--muted); }
+  .hidden { display: none; }
+  .loginWrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .loginBox { width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--red); padding: 24px; }
+  .loginBox label { display: block; margin-top: 12px; }
+  .loginBox input, .loginBox button { width: 100%; margin-top: 4px; }
+  .loginBox button { margin-top: 18px; }
+  #err { color: var(--red); min-height: 1.2em; margin: 12px 0 0; font-size: .9rem; }
+  .hint { margin-top: 16px; font-size: .8rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+</style>
+</head>
+<body>
+
+<div class="loginWrap" id="loginView">
+  <div class="loginBox">
+    <h1>Blood Bank Inventory</h1>
+    <p class="none">Sign in to open the dashboard.</p>
+    <label for="uid">User ID</label>
+    <input id="uid" autocomplete="username">
+    <label for="pwd">Password</label>
+    <input id="pwd" type="password" autocomplete="current-password">
+    <p id="err"></p>
+    <button id="loginBtn">Log in</button>
+    <div class="hint">Demo logins:<br>admin / admin123<br>staff / staff123<br>viewer / viewer123</div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+<header>
+  <h1>Blood Bank Inventory Dashboard</h1>
+  <div>
+    <span id="who"></span>
+    <button class="secondary" id="logoutBtn">Log out</button>
+  </div>
+</header>
+
+<main>
+
+  <section>
+    <h2>Stock summary by blood group</h2>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section>
+    <h2>Alerts</h2>
+    <div id="alerts"></div>
+  </section>
+
+  <section id="addBox">
+    <h2>Add blood units</h2>
+    <div class="row">
+      <div><label for="aGroup">Blood group</label>
+        <select id="aGroup"></select></div>
+      <div><label for="aComp">Component</label>
+        <select id="aComp">
+          <option>Whole Blood</option><option>Red Cells</option>
+          <option>Plasma</option><option>Platelets</option>
+        </select></div>
+      <div><label for="aQty">Quantity (units)</label>
+        <input id="aQty" type="number" min="1" value="5" style="width:100px"></div>
+      <div><label for="aCol">Collection date</label>
+        <input id="aCol" type="date"></div>
+      <div><label for="aExp">Expiry date</label>
+        <input id="aExp" type="date"></div>
+      <button id="addBtn">Add stock</button>
+    </div>
+    <p id="addMsg" class="none"></p>
+  </section>
+
+  <section>
+    <h2>Inventory</h2>
+    <div class="row" style="margin-bottom:12px">
+      <div><label for="search">Search</label>
+        <input id="search" placeholder="e.g. A+ or Plasma"></div>
+      <div><label for="fGroup">Blood group</label>
+        <select id="fGroup"><option value="">All</option></select></div>
+      <div><label for="fComp">Component</label>
+        <select id="fComp"><option value="">All</option>
+          <option>Whole Blood</option><option>Red Cells</option>
+          <option>Plasma</option><option>Platelets</option></select></div>
+      <button class="secondary" id="resetBtn">Clear filters</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th>ID</th><th>Group</th><th>Component</th><th>Qty</th>
+          <th>Collected</th><th>Expires</th><th>Status</th><th class="actCol">Action</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Transactions</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Time</th><th>Type</th><th>Group</th><th>Component</th><th>Units</th><th>By</th></tr></thead>
+        <tbody id="tlog"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Report</h2>
+    <button id="reportBtn" class="secondary">Download inventory report (CSV)</button>
+  </section>
+
+</main>
+</div>
+
+<script>
+  var GROUPS = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"];
+  var LOW_LIMIT = 10;      // stock threshold per blood group
+  var SOON_DAYS = 7;       // "expiring soon" window
+
+  // ----- data (saved in the browser so it survives refresh) -----
+  function dayOffset(n) {
+    var d = new Date(); d.setDate(d.getDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  var inventory = [
+    { id: 1, group: "O+", comp: "Red Cells",   qty: 14, col: dayOffset(-10), exp: dayOffset(32) },
+    { id: 2, group: "A+", comp: "Whole Blood", qty: 8,  col: dayOffset(-20), exp: dayOffset(15) },
+    { id: 3, group: "B-", comp: "Platelets",   qty: 3,  col: dayOffset(-4),  exp: dayOffset(3) },
+    { id: 4, group: "AB+", comp: "Plasma",     qty: 12, col: dayOffset(-60), exp: dayOffset(-2) },
+    { id: 5, group: "O-", comp: "Red Cells",   qty: 6,  col: dayOffset(-8),  exp: dayOffset(30) }
+  ];
+  var log = [];
+  var nextId = 6;
+
+  try {
+    var saved = JSON.parse(localStorage.getItem("bbDash"));
+    if (saved) { inventory = saved.inventory; log = saved.log; nextId = saved.nextId; }
+  } catch (e) {}
+
+  function save() {
+    try { localStorage.setItem("bbDash", JSON.stringify({ inventory: inventory, log: log, nextId: nextId })); } catch (e) {}
+  }
+
+  // ----- helpers -----
+  function $(id) { return document.getElementById(id); }
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function daysLeft(exp) { return Math.round((new Date(exp) - new Date(today())) / 86400000); }
+  function role() { return sessionStorage.getItem("bbRole") || "viewer"; }
+
+  function status(item) {
+    var d = daysLeft(item.exp);
+    if (d < 0) return { text: "Expired", cls: "bad" };
+    if (d <= SOON_DAYS) return { text: "Expires in " + d + "d", cls: "warn" };
+    return { text: "Good", cls: "ok" };
+  }
+
+  function addLog(type, group, comp, units) {
+    log.unshift({ time: new Date().toLocaleString(), type: type, group: group, comp: comp, units: units, by: role() });
+  }
+
+  // ----- rendering -----
+  function renderStats() {
+    var html = "";
+    GROUPS.forEach(function (g) {
+      var total = 0;
+      inventory.forEach(function (i) {
+        if (i.group === g && daysLeft(i.exp) >= 0) total += i.qty;   // expired units don't count
+      });
+      html += '<div class="stat ' + (total < LOW_LIMIT ? "low" : "") + '"><b>' + total + '</b>' + g + '</div>';
+    });
+    $("stats").innerHTML = html;
+  }
+
+  function renderAlerts() {
+    var html = "";
+    GROUPS.forEach(function (g) {
+      var total = 0;
+      inventory.forEach(function (i) { if (i.group === g && daysLeft(i.exp) >= 0) total += i.qty; });
+      if (total < LOW_LIMIT) html += '<div class="alert">Low stock: ' + g + ' has only ' + total + ' usable units (minimum ' + LOW_LIMIT + ').</div>';
+    });
+    inventory.forEach(function (i) {
+      var d = daysLeft(i.exp);
+      if (d < 0) html += '<div class="alert">Expired: ' + i.group + ' ' + i.comp + ' (' + i.qty + ' units). Remove from stock.</div>';
+      else if (d <= SOON_DAYS) html += '<div class="alert warn">Expiring soon: ' + i.group + ' ' + i.comp + ' in ' + d + ' days.</div>';
+    });
+    $("alerts").innerHTML = html || '<span class="none">No alerts. Stock looks healthy.</span>';
+  }
+
+  function renderTable() {
+    var q = $("search").value.toLowerCase();
+    var g = $("fGroup").value, c = $("fComp").value;
+    var canEdit = role() !== "viewer";
+    var html = "";
+    inventory.forEach(function (i) {
+      if (g && i.group !== g) return;
+      if (c && i.comp !== c) return;
+      if (q && (i.group + " " + i.comp).toLowerCase().indexOf(q) === -1) return;
+      var s = status(i);
+      var act = "";
+      if (canEdit) {
+        act = '<button class="secondary" onclick="issueUnits(' + i.id + ')">Issue</button> ';
+        if (role() === "admin") act += '<button class="secondary" onclick="removeItem(' + i.id + ')">Delete</button>';
+      }
+      html += "<tr><td>" + i.id + '</td><td class="tag">' + i.group + "</td><td>" + i.comp + "</td><td>" + i.qty +
+              "</td><td>" + i.col + "</td><td>" + i.exp + '</td><td class="' + s.cls + '">' + s.text + "</td><td>" + act + "</td></tr>";
+    });
+    $("tbody").innerHTML = html || '<tr><td colspan="8" class="none">No records match. Clear the filters or add stock.</td></tr>';
+  }
+
+  function renderLog() {
+    var html = "";
+    log.slice(0, 15).forEach(function (t) {
+      html += "<tr><td>" + t.time + "</td><td>" + t.type + "</td><td>" + t.group + "</td><td>" + t.comp + "</td><td>" + t.units + "</td><td>" + t.by + "</td></tr>";
+    });
+    $("tlog").innerHTML = html || '<tr><td colspan="6" class="none">No transactions yet.</td></tr>';
+  }
+
+  function render() {
+    // role-based access: viewers cannot add or change stock
+    $("addBox").classList.toggle("hidden", role() === "viewer");
+    renderStats(); renderAlerts(); renderTable(); renderLog();
+  }
+
+  // ----- actions -----
+  function addStock() {
+    var qty = parseInt($("aQty").value, 10);
+    var col = $("aCol").value, exp = $("aExp").value;
+    var msg = $("addMsg");
+    if (!qty || qty < 1) { msg.textContent = "Enter a quantity of at least 1."; return; }
+    if (!col || !exp) { msg.textContent = "Choose both a collection date and an expiry date."; return; }
+    if (exp <= col) { msg.textContent = "Expiry date must be after the collection date."; return; }
+    var item = { id: nextId++, group: $("aGroup").value, comp: $("aComp").value, qty: qty, col: col, exp: exp };
+    inventory.push(item);
+    addLog("Added", item.group, item.comp, qty);
+    msg.textContent = "Added " + qty + " units of " + item.group + " " + item.comp + ".";
+    save(); render();
+  }
+
+  function issueUnits(id) {
+    var item = inventory.filter(function (i) { return i.id === id; })[0];
+    if (!item) return;
+    if (daysLeft(item.exp) < 0) { alert("These units have expired and cannot be issued."); return; }
+    var n = parseInt(prompt("How many units to issue? (available: " + item.qty + ")"), 10);
+    if (!n || n < 1) return;
+    if (n > item.qty) { alert("Only " + item.qty + " units available."); return; }
+    item.qty -= n;
+    addLog("Issued", item.group, item.comp, n);
+    if (item.qty === 0) inventory = inventory.filter(function (i) { return i.id !== id; });
+    save(); render();
+  }
+
+  function removeItem(id) {
+    if (!confirm("Delete this record?")) return;
+    var item = inventory.filter(function (i) { return i.id === id; })[0];
+    addLog("Removed", item.group, item.comp, item.qty);
+    inventory = inventory.filter(function (i) { return i.id !== id; });
+    save(); render();
+  }
+
+  function downloadReport() {
+    var rows = [["ID", "Group", "Component", "Quantity", "Collected", "Expires", "Status"]];
+    inventory.forEach(function (i) { rows.push([i.id, i.group, i.comp, i.qty, i.col, i.exp, status(i).text]); });
+    var csv = rows.map(function (r) { return r.join(","); }).join("\n");
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = "blood-inventory-report.csv";
+    a.click();
+  }
+
+  // ----- setup -----
+  GROUPS.forEach(function (g) {
+    $("aGroup").innerHTML += "<option>" + g + "</option>";
+    $("fGroup").innerHTML += "<option>" + g + "</option>";
+  });
+  $("aCol").value = today();
+  $("aExp").value = dayOffset(35);
+
+  $("addBtn").onclick = addStock;
+  $("reportBtn").onclick = downloadReport;
+  var USERS = [
+    { id: "admin",  password: "admin123",  role: "admin" },
+    { id: "staff",  password: "staff123",  role: "staff" },
+    { id: "viewer", password: "viewer123", role: "viewer" }
+  ];
+
+  function showApp() {
+    $("loginView").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    $("who").textContent = sessionStorage.getItem("bbUser") + " (" + role() + ")  ";
+    render();
+  }
+
+  function login() {
+    var id = $("uid").value.trim(), pw = $("pwd").value;
+    var user = USERS.filter(function (u) { return u.id === id && u.password === pw; })[0];
+    if (!user) { $("err").textContent = "Wrong User ID or password. Try again."; return; }
+    sessionStorage.setItem("bbUser", user.id);
+    sessionStorage.setItem("bbRole", user.role);
+    $("pwd").value = ""; $("err").textContent = "";
+    showApp();
+  }
+
+  $("loginBtn").onclick = login;
+  $("pwd").onkeydown = function (e) { if (e.key === "Enter") login(); };
+  $("logoutBtn").onclick = function () {
+    sessionStorage.clear();
+    $("app").classList.add("hidden");
+    $("loginView").classList.remove("hidden");
+  };
+  $("search").oninput = renderTable;
+  $("fGroup").onchange = renderTable;
+  $("fComp").onchange = renderTable;
+  $("resetBtn").onclick = function () { $("search").value = ""; $("fGroup").value = ""; $("fComp").value = ""; renderTable(); };
+
+  if (sessionStorage.getItem("bbRole")) { showApp(); }
+</script>
+</body>
+</html>
